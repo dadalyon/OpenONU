@@ -64,34 +64,49 @@ jobs:
 
       - name: Configure single profile (tianyi_tyfza1_2p5g)
         run: |
-          FXS_UI="luci-app-rtl9617c-fxs luci-i18n-rtl9617c-fxs-zh-cn"
-          FTTR_UI="openwrt-fttr luci-app-fttr luci-i18n-fttr-zh-cn"
+          # 未开 TARGET_MULTI_PROFILE 时，机型是 Target Profile choice：
+          #   CONFIG_TARGET_<target>_DEVICE_<profile>=y
+          # CONFIG_TARGET_DEVICE_* 与 TARGET_DEVICE_PACKAGES_* 仅在 MULTI_PROFILE 下存在。
           {
             echo "CONFIG_TARGET_rtl9617c=y"
             echo "CONFIG_TARGET_rtl9617c_generic=y"
             echo "CONFIG_TARGET_ROOTFS_INITRAMFS=y"
             echo "CONFIG_TARGET_ROOTFS_SQUASHFS=y"
-            echo "CONFIG_TARGET_DEVICE_rtl9617c_generic_DEVICE_tianyi_tyfza1_2p5g=y"
-            echo "CONFIG_TARGET_DEVICE_PACKAGES_rtl9617c_generic_DEVICE_tianyi_tyfza1_2p5g=\"${FXS_UI} ${FTTR_UI}\""
+            echo "CONFIG_TARGET_rtl9617c_generic_DEVICE_tianyi_tyfza1_2p5g=y"
             cat configs/rtl9617c.config
           } > .config
+
+          # 单机型没有 per-device rootfs 机制，把公共配置里仅以 =m 构建的
+          # FXS / FTTR / FPGA 组件改为内置 =y，否则不会装进固件。
+          for p in \
+            luci-app-rtl9617c-fxs \
+            luci-i18n-rtl9617c-fxs-zh-cn \
+            openwrt-fttr \
+            luci-app-fttr \
+            luci-i18n-fttr-zh-cn \
+            kmod-tyfza1-cane-fpga ; do
+            sed -i -E "s/^CONFIG_PACKAGE_${p}=m\$/CONFIG_PACKAGE_${p}=y/" .config
+          done
+
           make defconfig
+
           assert_cfg() { grep -q "^$1$" .config || { echo "MISSING CONFIG: $1"; exit 1; }; }
           assert_cfg 'CONFIG_TARGET_rtl9617c_generic=y'
-          assert_cfg 'CONFIG_TARGET_DEVICE_rtl9617c_generic_DEVICE_tianyi_tyfza1_2p5g=y'
+          assert_cfg 'CONFIG_TARGET_rtl9617c_generic_DEVICE_tianyi_tyfza1_2p5g=y'
+          assert_cfg 'CONFIG_TARGET_PROFILE="DEVICE_tianyi_tyfza1_2p5g"'
           assert_cfg 'CONFIG_PACKAGE_rtl9617c-pon-control=y'
           assert_cfg 'CONFIG_PACKAGE_rtl9617c-pe-offload=y'
           assert_cfg 'CONFIG_PACKAGE_kmod-rtl9617c-dpi=y'
           assert_cfg 'CONFIG_PACKAGE_luci-app-rtl9617c-client-stats=y'
-          assert_cfg 'CONFIG_PACKAGE_luci-app-rtl9617c-fxs=m'
-          assert_cfg 'CONFIG_PACKAGE_openwrt-fttr=m'
-          assert_cfg 'CONFIG_PACKAGE_luci-app-fttr=m'
-          assert_cfg 'CONFIG_PACKAGE_kmod-tyfza1-cane-fpga=m'
+          assert_cfg 'CONFIG_PACKAGE_luci-app-rtl9617c-fxs=y'
+          assert_cfg 'CONFIG_PACKAGE_openwrt-fttr=y'
+          assert_cfg 'CONFIG_PACKAGE_luci-app-fttr=y'
+          assert_cfg 'CONFIG_PACKAGE_kmod-tyfza1-cane-fpga=y'
           assert_cfg 'CONFIG_FTTR_PLATFORM_TIANYI_TYFZA1=y'
           assert_cfg 'CONFIG_PACKAGE_luci-theme-openonu=y'
           grep -q 'KERNEL_PATCHVER:=7.4' target/linux/rtl9617c/Makefile
-          echo "=== enabled device ==="
-          grep '^CONFIG_TARGET_DEVICE_rtl9617c_generic_DEVICE_.*=y$' .config
+          echo "=== selected profile ==="
+          grep -E '^(CONFIG_TARGET_PROFILE=|CONFIG_TARGET_rtl9617c_generic_DEVICE_)' .config
           echo "=== key options ==="
           grep -E '^(CONFIG_BPF_TOOLCHAIN|CONFIG_KERNEL_DEBUG_INFO_BTF|CONFIG_PACKAGE_rtl9617c-|CONFIG_PACKAGE_kmod-rtl9617c-|CONFIG_PACKAGE_kmod-rtw89-|CONFIG_PACKAGE_kmod-nft-fullcone|CONFIG_PACKAGE_openwrt-fttr|CONFIG_PACKAGE_dae=|CONFIG_PACKAGE_tailscale=)' .config || true
 
